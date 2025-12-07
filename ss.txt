@@ -1,0 +1,1153 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import Header from './components/Header'
+import Home from './pages/Home'
+import ShopProducts from './pages/ShopProducts'
+import Layout from './components/Layout'
+import AdminProducts from './pages/Products'
+import ProductForm from './pages/ProductForm'
+import ProductDetail from './pages/ProductDetail'
+import AdminOrders from './pages/Orders'
+import Customers from './pages/Customers'
+import Promotions from './pages/Promotions'
+import PromotionForm from './pages/PromotionForm'
+import Comments from './pages/Comments'
+import Login from './pages/Login'
+import ProductD from './pages/ProductD'
+import CategoryPage from './pages/CategoryPage'
+import Cart from './pages/Cart'
+import Account from './pages/Account'
+import MyOrders from './pages/MyOrders'
+function PrivateRoute({ children }) {
+  const token = localStorage.getItem('token')
+  return token ? children : <Navigate to="/login" />
+}
+
+function WebsiteLayout({ children }) {
+  return (
+    <div className="min-h-screen bg-white">
+      <Header />
+      {children}
+    </div>
+  )
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        {/* Public Website Routes */}
+        <Route
+          path="/"
+          element={
+            <WebsiteLayout>
+              <Home />
+            </WebsiteLayout>
+          }
+        />
+        <Route
+          path="/collections/:slug"
+          element={
+            <WebsiteLayout>
+              <CategoryPage />
+            </WebsiteLayout>
+          }
+        />
+        <Route
+          path="/products"
+          element={
+            <WebsiteLayout>
+              <ShopProducts />
+            </WebsiteLayout>
+          }
+        />
+        <Route
+          path="/contact"
+          element={
+            <WebsiteLayout>
+              <div className="min-h-screen flex items-center justify-center">
+                <h1 className="text-3xl">Liên Hệ</h1>
+              </div>
+            </WebsiteLayout>
+          }
+        />
+        <Route
+          path="/login"
+          element={<Login />}
+        />
+        <Route
+          path="/cart"
+          element={
+            <WebsiteLayout>
+              <Cart />
+            </WebsiteLayout>
+          }
+        />
+        <Route
+          path="/account"
+          element={
+            <PrivateRoute>
+              <WebsiteLayout>
+                <Account />
+              </WebsiteLayout>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/orders"
+          element={
+            <PrivateRoute>
+              <WebsiteLayout>
+                <MyOrders />
+              </WebsiteLayout>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/products/:id"
+          element={
+            <WebsiteLayout>
+              <ProductD />
+            </WebsiteLayout>
+          }
+        />
+
+        {/* Admin Routes */}
+        <Route
+          path="/admin"
+          element={
+            <PrivateRoute>
+              <Layout />
+            </PrivateRoute>
+          }
+        >
+          <Route index element={<AdminProducts />} />
+          <Route path="products/new" element={<ProductForm />} />
+          <Route path="products/edit/:id" element={<ProductForm />} />
+          <Route path="products/:id" element={<ProductDetail />} />
+          <Route path="orders" element={<AdminOrders />} />
+          <Route path="customers" element={<Customers />} />
+          <Route path="promotions" element={<Promotions />} />
+          <Route path="promotions/new" element={<PromotionForm />} />
+          <Route path="promotions/edit/:id" element={<PromotionForm />} />
+          <Route path="comments" element={<Comments />} />
+          <Route path="products/:id" element={<ProductD />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+export default App
+
+
+
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import API from '../services/api'
+
+const statusStyles = {
+  'Chờ xác nhận': 'bg-yellow-100 text-yellow-800',
+  'Đang xử lý': 'bg-blue-100 text-blue-800',
+  'Đang giao': 'bg-purple-100 text-purple-800',
+  'Hoàn thành': 'bg-green-100 text-green-800',
+  Hủy: 'bg-red-100 text-red-800'
+}
+
+const formatCurrency = (value) =>
+  new Intl.NumberFormat('vi-VN').format(Number(value) || 0) + '₫'
+
+function MyOrders() {
+  const [orders, setOrders] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [expandedOrder, setExpandedOrder] = useState(null)
+  const navigate = useNavigate()
+
+  const fetchOrders = useCallback(async () => {
+    try {
+      setError('')
+      setLoading(true)
+      const res = await API.get('/orders/my')
+      setOrders(res.data.data || [])
+    } catch (err) {
+      if (err.response?.status === 401) {
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
+        navigate('/login', { replace: true })
+        return
+      }
+      setError(err.response?.data?.message || 'Không thể tải danh sách đơn hàng')
+    } finally {
+      setLoading(false)
+    }
+  }, [navigate])
+
+  useEffect(() => {
+    const token = localStorage.getItem('token')
+    if (!token) {
+      navigate('/login', { replace: true })
+      return
+    }
+    fetchOrders()
+  }, [fetchOrders, navigate])
+
+  const toggleExpand = (orderId) => {
+    setExpandedOrder((prev) => (prev === orderId ? null : orderId))
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-lg text-gray-600">Đang tải đơn hàng...</div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 py-10">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-sm uppercase tracking-[0.4em] text-gray-400">SZ SneakerZone</p>
+            <h1 className="text-3xl font-bold text-gray-900 mt-2">Đơn hàng của tôi</h1>
+            <p className="text-sm text-gray-500 mt-1">
+              Theo dõi trạng thái và chi tiết các đơn hàng đã đặt tại SneakerZone.
+            </p>
+          </div>
+          <div className="flex gap-3">
+            <button
+              onClick={() => navigate('/products')}
+              className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+            >
+              Tiếp tục mua sắm
+            </button>
+            <button
+              onClick={fetchOrders}
+              className="px-4 py-2 bg-gray-900 text-white rounded-lg text-sm font-medium hover:bg-gray-800 transition-colors"
+            >
+              Tải lại
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <div className="bg-red-50 border border-red-100 text-red-600 px-4 py-3 rounded-lg text-sm">
+            {error}
+          </div>
+        )}
+
+        {orders.length === 0 ? (
+          <div className="bg-white border border-dashed border-gray-300 rounded-xl p-10 text-center">
+            <p className="text-lg font-medium text-gray-900 mb-2">Bạn chưa có đơn hàng nào</p>
+            <p className="text-gray-500 mb-6">Hãy khám phá bộ sưu tập và chọn đôi giày yêu thích nhé.</p>
+            <button
+              onClick={() => navigate('/products')}
+              className="px-6 py-3 bg-gray-900 text-white rounded-lg font-semibold hover:bg-gray-800 transition-colors"
+            >
+              Bắt đầu mua sắm
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {orders.map((order) => (
+              <div key={order.ID_DonHang} className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs uppercase tracking-[0.4em] text-gray-400">Mã đơn hàng</p>
+                    <p className="text-lg font-semibold text-gray-900">{order.ID_DonHang}</p>
+                  </div>
+                  <span
+                    className={`px-3 py-1 rounded-full text-xs font-semibold ${statusStyles[order.TrangThai] || 'bg-gray-100 text-gray-800'}`}
+                  >
+                    {order.TrangThai}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-6 text-sm">
+                  <div>
+                    <p className="text-gray-500">Ngày đặt</p>
+                    <p className="font-medium text-gray-900">
+                      {order.NgayDat ? new Date(order.NgayDat).toLocaleDateString('vi-VN') : '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-gray-500">Tổng tiền</p>
+                    <p className="font-semibold text-gray-900">{formatCurrency(order.TongTien)}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-500">Thanh toán</p>
+                    <p className="font-medium text-gray-900">{order.PhuongThucThanhToan || 'Thanh toán khi nhận hàng'}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-500">Giao đến</p>
+                    <p className="font-medium text-gray-900 line-clamp-2">
+                      {order.DiaChiGiaoHang || 'Cập nhật sau'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-6 border-t border-gray-100 pt-4">
+                  <button
+                    onClick={() => toggleExpand(order.ID_DonHang)}
+                    className="flex items-center text-sm font-semibold text-gray-900 gap-2 hover:opacity-70"
+                  >
+                    {expandedOrder === order.ID_DonHang ? 'Ẩn chi tiết' : 'Xem chi tiết sản phẩm'}
+                    <svg
+                      className={`w-4 h-4 transition-transform ${expandedOrder === order.ID_DonHang ? 'rotate-180' : ''}`}
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+
+                  {expandedOrder === order.ID_DonHang && (
+                    <div className="mt-4 space-y-4">
+                      {order.ChiTietDonHangs?.map((item) => (
+                        <div
+                          key={item.ID_ChiTiet}
+                          className="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-gray-50 p-4"
+                        >
+                          <div>
+                            <p className="font-medium text-gray-900">{item.SanPham?.Ten || 'Sản phẩm'}</p>
+                            <p className="text-sm text-gray-500 mt-1">Số lượng: {item.SoLuong}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-sm text-gray-500">Giá</p>
+                            <p className="font-semibold text-gray-900">{formatCurrency(item.GiaBan)}</p>
+                            <p className="text-xs text-gray-500 mt-1">
+                              Thành tiền: {formatCurrency((item.GiaBan || 0) * (item.SoLuong || 0))}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default MyOrders
+
+
+import { useState, useEffect, useMemo } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import API from '../services/api';
+import { Star, ShoppingCart, Heart } from 'lucide-react';
+import ProductCard from '../components/ProductCard';
+
+const formatCurrency = (value) =>
+  new Intl.NumberFormat('vi-VN').format(Number(value) || 0) + '₫';
+
+const getImageUrl = (imagePath) => {
+  if (!imagePath) return 'https://via.placeholder.com/600x600?text=Sneaker';
+  if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
+    return imagePath;
+  }
+  return `http://localhost:5000${imagePath.startsWith('/') ? imagePath : '/' + imagePath}`;
+};
+
+export default function ProductD() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [product, setProduct] = useState(null);
+  const [selectedColor, setSelectedColor] = useState('');
+  const [selectedSize, setSelectedSize] = useState('');
+  const [quantity, setQuantity] = useState(1);
+  const [activeImage, setActiveImage] = useState(0);
+  const [similarProducts, setSimilarProducts] = useState([]);
+  const [comments, setComments] = useState([]);
+  const [newComment, setNewComment] = useState({ NoiDung: '', DanhGia: 5 });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchProduct = async () => {
+      try {
+        setLoading(true);
+        const res = await API.get(`/products/${id}`);
+        const productData = res.data.data;
+        setProduct(productData);
+        setComments(productData.BinhLuans || []);
+
+        const firstVariant = productData.BienThes?.[0];
+        setSelectedColor(firstVariant?.Maus?.[0]?.TenMau || '');
+        setSelectedSize(firstVariant?.KichThuocs?.[0]?.TenKichThuoc || '');
+        setActiveImage(0);
+
+        const similarRes = await API.get('/products');
+        setSimilarProducts(
+          (similarRes.data.data || [])
+            .filter((sp) => sp.ID_SanPham !== productData.ID_SanPham)
+            .slice(0, 4)
+        );
+      } catch (error) {
+        console.error('Lỗi tải sản phẩm:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchProduct();
+  }, [id]);
+
+  const colorOptions = useMemo(() => {
+    if (!product?.BienThes) return [];
+    const colors = new Set();
+    product.BienThes.forEach((variant) => {
+      variant.Maus?.forEach((m) => colors.add(m.TenMau));
+    });
+    return Array.from(colors);
+  }, [product]);
+
+  const sizeOptions = useMemo(() => {
+    if (!product?.BienThes) return [];
+    const sizes = new Set();
+    product.BienThes.forEach((variant) => {
+      variant.KichThuocs?.forEach((size) => sizes.add(size.TenKichThuoc));
+    });
+    return Array.from(sizes);
+  }, [product]);
+
+  const selectedVariant = useMemo(() => {
+    if (!product?.BienThes) return null;
+    return (
+      product.BienThes.find((variant) => {
+        const matchColor = selectedColor
+          ? variant.Maus?.some((m) => m.TenMau === selectedColor)
+          : true;
+        const matchSize = selectedSize
+          ? variant.KichThuocs?.some((s) => s.TenKichThuoc === selectedSize)
+          : true;
+        return matchColor && matchSize;
+      }) || product.BienThes[0]
+    );
+  }, [product, selectedColor, selectedSize]);
+
+  useEffect(() => {
+    setActiveImage(0);
+  }, [selectedVariant?.ID_BienThe]);
+
+  const imageList = useMemo(() => {
+    if (selectedVariant?.Anhs?.length) return selectedVariant.Anhs;
+    return product?.BienThes?.flatMap((variant) => variant.Anhs || []) || [];
+  }, [product, selectedVariant]);
+
+  const handleAddToCart = async () => {
+    if (!product || !selectedVariant) return;
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        alert('Vui lòng đăng nhập để thêm vào giỏ hàng');
+        navigate('/login');
+        return;
+      }
+
+      if (selectedVariant.SoLuong < quantity) {
+        alert(`Số lượng không đủ. Chỉ còn ${selectedVariant.SoLuong} sản phẩm`);
+        return;
+      }
+
+      await API.post('/cart', {
+        ID_BienThe: selectedVariant.ID_BienThe,
+        ID_SanPham: product.ID_SanPham,
+        SoLuong: quantity
+      });
+
+      window.dispatchEvent(new Event('cartUpdated'));
+      alert(`Đã thêm ${quantity} sản phẩm vào giỏ hàng!`);
+    } catch (error) {
+      console.error('Lỗi thêm vào giỏ hàng:', error);
+      alert(error.response?.data?.message || 'Thêm vào giỏ hàng thất bại');
+    }
+  };
+
+  const handleComment = async () => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      alert('Vui lòng đăng nhập để bình luận');
+      navigate('/login');
+      return;
+    }
+
+    if (!newComment.NoiDung.trim()) {
+      alert('Nội dung bình luận không được để trống');
+      return;
+    }
+
+    try {
+      const user = JSON.parse(localStorage.getItem('user') || '{}');
+      if (!user.ID_KhachHang) {
+        alert('Không tìm thấy thông tin người dùng');
+        return;
+      }
+
+      await API.post(`/products/${id}/comments`, {
+        ...newComment,
+        ID_KhachHang: user.ID_KhachHang
+      });
+
+      setNewComment({ NoiDung: '', DanhGia: 5 });
+      const detailRes = await API.get(`/products/${id}`);
+      setComments(detailRes.data.data.BinhLuans || []);
+    } catch (error) {
+      console.error('Bình luận thất bại:', error);
+      alert(error.response?.data?.message || 'Không thể gửi bình luận');
+    }
+  };
+
+  if (loading || !product) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <p className="text-gray-600">Đang tải sản phẩm...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-10 space-y-16">
+      <div className="text-sm text-gray-500">
+        Trang chủ / {product.GioiTinh || 'Unisex'} / <strong>{product.Ten}</strong>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-10">
+        <div>
+          <div className="relative bg-gray-50 rounded-3xl p-6">
+            <img
+              src={getImageUrl(imageList[activeImage]?.TenAnh)}
+              alt={product.Ten}
+              className="w-full h-[480px] object-contain"
+            />
+            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex gap-2">
+              {imageList.map((_, index) => (
+                <button
+                  key={index}
+                  onClick={() => setActiveImage(index)}
+                  className={`w-2 h-2 rounded-full ${activeImage === index ? 'bg-gray-900' : 'bg-gray-300'}`}
+                />
+              ))}
+            </div>
+          </div>
+          {imageList.length > 1 && (
+            <div className="flex flex-wrap gap-3 mt-4">
+              {imageList.map((img, index) => (
+                <button
+                  key={img.ID_Anh || index}
+                  onClick={() => setActiveImage(index)}
+                  className={`rounded-2xl border-2 p-1 ${
+                    activeImage === index ? 'border-gray-900' : 'border-transparent'
+                  }`}
+                >
+                  <img
+                    src={getImageUrl(img.TenAnh)}
+                    alt={`${product.Ten} ${index + 1}`}
+                    className="w-20 h-20 object-cover rounded-xl"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-8">
+          <div>
+            <p className="text-sm uppercase tracking-[0.4em] text-gray-400">SneakerZone</p>
+            <h1 className="text-4xl font-bold text-gray-900 mt-2">{product.Ten}</h1>
+            <div className="flex items-center gap-3 mt-3">
+              <div className="flex">
+                {[...Array(5)].map((_, index) => (
+                  <Star
+                    key={index}
+                    className={`w-5 h-5 ${
+                      index < Math.round(product.diemTrungBinh || 0)
+                        ? 'text-yellow-400 fill-yellow-400'
+                        : 'text-gray-200'
+                    }`}
+                  />
+                ))}
+              </div>
+              <span className="text-sm text-gray-500">
+                {product.soLuongBinhLuan || 0} đánh giá
+              </span>
+            </div>
+          </div>
+
+          <div>
+            {product.giaKM ? (
+              <div className="flex items-end gap-4">
+                <span className="text-4xl font-semibold text-red-600">{formatCurrency(product.giaKM)}</span>
+                <span className="text-lg text-gray-400 line-through">{formatCurrency(product.giaGoc)}</span>
+                {product.tyLeGiam && (
+                  <span className="bg-red-100 text-red-600 text-xs font-semibold px-3 py-1 rounded-full">
+                    -{product.tyLeGiam}%
+                  </span>
+                )}
+              </div>
+            ) : (
+              <span className="text-4xl font-semibold text-gray-900">{formatCurrency(product.giaGoc)}</span>
+            )}
+          </div>
+
+          {colorOptions.length > 0 && (
+            <div>
+              <p className="text-sm font-semibold text-gray-600 mb-3">Chọn màu</p>
+              <div className="flex flex-wrap gap-3">
+                {colorOptions.map((color) => (
+                  <button
+                    key={color}
+                    onClick={() => setSelectedColor(color)}
+                    className={`w-11 h-11 rounded-full border-2 flex items-center justify-center ${
+                      selectedColor === color ? 'border-gray-900' : 'border-gray-200'
+                    }`}
+                  >
+                    <span className="sr-only">{color}</span>
+                    <span
+                      className="w-8 h-8 rounded-full"
+                      style={{ backgroundColor: color.toLowerCase() }}
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {sizeOptions.length > 0 && (
+            <div>
+              <p className="text-sm font-semibold text-gray-600 mb-3">Chọn kích thước</p>
+              <div className="flex flex-wrap gap-2">
+                {sizeOptions.map((size) => (
+                  <button
+                    key={size}
+                    onClick={() => setSelectedSize(size)}
+                    className={`px-4 py-2 rounded-full border ${
+                      selectedSize === size
+                        ? 'bg-gray-900 text-white border-gray-900'
+                        : 'border-gray-200 text-gray-700'
+                    }`}
+                  >
+                    {size}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex items-center border border-gray-200 rounded-full">
+              <button
+                onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
+                className="px-4 py-2"
+              >
+                -
+              </button>
+              <span className="w-12 text-center font-medium">{quantity}</span>
+              <button
+                onClick={() =>
+                  setQuantity((prev) =>
+                    selectedVariant?.SoLuong ? Math.min(selectedVariant.SoLuong, prev + 1) : prev + 1
+                  )
+                }
+                className="px-4 py-2"
+              >
+                +
+              </button>
+            </div>
+            <button
+              onClick={handleAddToCart}
+              className="flex-1 bg-gray-900 text-white py-3 rounded-full flex items-center justify-center gap-2 font-semibold hover:bg-gray-800 transition-colors"
+            >
+              <ShoppingCart className="w-5 h-5" />
+              Thêm vào giỏ hàng
+            </button>
+            <button className="p-3 border border-gray-200 rounded-full hover:bg-gray-50">
+              <Heart className="w-5 h-5 text-gray-600" />
+            </button>
+          </div>
+
+          <div className="text-sm text-gray-500">
+            {selectedVariant?.SoLuong
+              ? `Còn ${selectedVariant.SoLuong} sản phẩm trong kho`
+              : 'Liên hệ để biết tình trạng hàng'}
+          </div>
+
+          <div className="border-t pt-6">
+            <h3 className="text-lg font-semibold text-gray-900 mb-3">Mô tả sản phẩm</h3>
+            <p className="text-gray-600 leading-relaxed">{product.ThongTin || 'Đang cập nhật mô tả.'}</p>
+          </div>
+        </div>
+      </div>
+
+      <section>
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-2xl font-semibold text-gray-900">Sản phẩm tương tự</h2>
+          <button
+            onClick={() => navigate('/products')}
+            className="text-sm font-semibold text-gray-500 hover:text-gray-900"
+          >
+            Xem tất cả
+          </button>
+        </div>
+        {similarProducts.length ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {similarProducts.map((sp) => (
+              <ProductCard key={sp.ID_SanPham} product={sp} />
+            ))}
+          </div>
+        ) : (
+          <p className="text-gray-500 text-sm">Đang cập nhật thêm sản phẩm.</p>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-2xl font-semibold text-gray-900 mb-6">Đánh giá sản phẩm</h2>
+        <div className="bg-gray-50 rounded-2xl p-6 mb-8">
+          <textarea
+            rows="3"
+            value={newComment.NoiDung}
+            onChange={(e) => setNewComment({ ...newComment, NoiDung: e.target.value })}
+            className="w-full border border-gray-300 rounded-2xl px-4 py-3 focus:ring-2 focus:ring-gray-900/10 focus:border-gray-900/30"
+            placeholder="Chia sẻ trải nghiệm của bạn..."
+          />
+          <div className="flex flex-wrap items-center justify-between gap-4 mt-4">
+            <div className="flex items-center gap-2">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <Star
+                  key={star}
+                  className={`w-6 h-6 cursor-pointer ${
+                    star <= newComment.DanhGia ? 'text-yellow-400 fill-yellow-400' : 'text-gray-300'
+                  }`}
+                  onClick={() => setNewComment({ ...newComment, DanhGia: star })}
+                />
+              ))}
+            </div>
+            <button
+              onClick={handleComment}
+              className="px-6 py-2 bg-gray-900 text-white rounded-full font-semibold hover:bg-gray-800 transition-colors"
+            >
+              Gửi đánh giá
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          {comments.length ? (
+            comments.map((comment) => (
+              <div key={comment.ID_BinhLuan} className="border border-gray-100 rounded-2xl p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="font-semibold text-gray-900">{comment.KhachHang?.HoTen || 'Khách hàng'}</p>
+                  <div className="flex">
+                    {[...Array(5)].map((_, index) => (
+                      <Star
+                        key={index}
+                        className={`w-4 h-4 ${
+                          index < (comment.DanhGia || 0)
+                            ? 'text-yellow-400 fill-yellow-400'
+                            : 'text-gray-200'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <p className="text-gray-600">{comment.NoiDung}</p>
+                <p className="text-xs text-gray-400 mt-2">
+                  {comment.NgayBinhLuan
+                    ? new Date(comment.NgayBinhLuan).toLocaleDateString('vi-VN')
+                    : ''}
+                </p>
+              </div>
+            ))
+          ) : (
+            <p className="text-gray-500 text-sm">Chưa có đánh giá nào. Hãy là người đầu tiên!</p>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import API from '../services/api';
+import { Trash2, Plus, Minus } from 'lucide-react';
+
+const PLACEHOLDER_IMAGE = 'https://via.placeholder.com/400x400?text=Sneaker';
+const FREE_SHIPPING_THRESHOLD = 2000000;
+const SHIPPING_FEE = 30000;
+
+const formatCurrency = (value) =>
+  new Intl.NumberFormat('vi-VN').format(Number(value) || 0) + '₫';
+
+const getImageUrl = (imagePath) => {
+  if (!imagePath) return PLACEHOLDER_IMAGE;
+  if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
+    return imagePath;
+  }
+  return `http://localhost:5000${imagePath.startsWith('/') ? imagePath : '/' + imagePath}`;
+};
+
+export default function Cart() {
+  const [cartItems, setCartItems] = useState([]);
+  const [tongTien, setTongTien] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState({});
+  const [shippingInfo, setShippingInfo] = useState({
+    HoTen: '',
+    SoDienThoai: '',
+    DiaChi: '',
+    GhiChu: ''
+  });
+  const [errorMessage, setErrorMessage] = useState('');
+  const [placingOrder, setPlacingOrder] = useState(false);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    fetchCart();
+  }, []);
+
+  const fetchCart = async () => {
+    try {
+      setErrorMessage('');
+      const token = localStorage.getItem('token');
+      if (!token) {
+        navigate('/login', { replace: true });
+        return;
+      }
+
+      const cartRes = await API.get('/cart');
+      setCartItems(cartRes.data.data || []);
+      setTongTien(cartRes.data.tongTien || 0);
+
+      try {
+        const profileRes = await API.get('/auth/profile');
+        if (profileRes.data?.data) {
+          setShippingInfo((prev) => ({
+            ...prev,
+            HoTen: profileRes.data.data.HoTen || prev.HoTen,
+            SoDienThoai: profileRes.data.data.SoDienThoai || prev.SoDienThoai,
+            DiaChi: profileRes.data.data.DiaChi || prev.DiaChi
+          }));
+        }
+      } catch (profileError) {
+        console.warn('Không thể tải thông tin giao hàng:', profileError);
+      }
+    } catch (error) {
+      console.error('Lỗi tải giỏ hàng:', error);
+      if (error.response?.status === 401) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        navigate('/login', { replace: true });
+      } else {
+        setErrorMessage('Không thể tải giỏ hàng. Vui lòng thử lại.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const updateQuantity = async (id, newQuantity) => {
+    if (newQuantity < 1) return;
+
+    setUpdating((prev) => ({ ...prev, [id]: true }));
+    try {
+      await API.put(`/cart/${id}`, { SoLuong: newQuantity });
+      await fetchCart();
+      window.dispatchEvent(new Event('cartUpdated'));
+    } catch (error) {
+      alert('Cập nhật số lượng thất bại');
+    } finally {
+      setUpdating((prev) => ({ ...prev, [id]: false }));
+    }
+  };
+
+  const removeItem = async (id) => {
+    if (!window.confirm('Bạn có chắc muốn xóa sản phẩm này?')) return;
+
+    setUpdating((prev) => ({ ...prev, [id]: true }));
+    try {
+      await API.delete(`/cart/${id}`);
+      await fetchCart();
+      window.dispatchEvent(new Event('cartUpdated'));
+    } catch (error) {
+      alert('Xóa sản phẩm thất bại');
+    } finally {
+      setUpdating((prev) => ({ ...prev, [id]: false }));
+    }
+  };
+
+  const handleCheckout = async () => {
+    if (cartItems.length === 0) {
+      alert('Giỏ hàng trống!');
+      return;
+    }
+
+    if (!shippingInfo.HoTen || !shippingInfo.SoDienThoai || !shippingInfo.DiaChi) {
+      setErrorMessage('Vui lòng điền đầy đủ thông tin nhận hàng.');
+      return;
+    }
+
+    try {
+      setPlacingOrder(true);
+      setErrorMessage('');
+
+      const chiTiet = cartItems.map((item) => ({
+        ID_BienThe: item.ID_BienThe,
+        ID_SanPham: item.ID_SanPham,
+        SoLuong: item.SoLuong
+      }));
+
+      await API.post('/orders', {
+        PhuongThucThanhToan: 'Thanh toán khi nhận hàng',
+        DiaChiGiaoHang: shippingInfo.DiaChi,
+        ghiChu: shippingInfo.GhiChu,
+        chiTiet
+      });
+
+      await API.delete('/cart');
+      setCartItems([]);
+      setTongTien(0);
+      window.dispatchEvent(new Event('cartUpdated'));
+      alert('Đặt hàng thành công!');
+      navigate('/orders');
+    } catch (error) {
+      console.error('Lỗi đặt hàng:', error);
+      if (error.response?.status === 401) {
+        navigate('/login', { replace: true });
+      } else {
+        setErrorMessage(error.response?.data?.message || 'Đặt hàng thất bại, vui lòng thử lại.');
+      }
+    } finally {
+      setPlacingOrder(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-xl text-gray-600">Đang tải giỏ hàng...</div>
+      </div>
+    );
+  }
+
+  const phiGiaoHang =
+    tongTien === 0 ? 0 : tongTien >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
+  const tongCong = tongTien + phiGiaoHang;
+  const qualifiesFreeShipping = tongTien >= FREE_SHIPPING_THRESHOLD;
+
+  return (
+    <div className="min-h-screen bg-white py-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+          <div>
+            <p className="text-sm uppercase tracking-[0.4em] text-gray-400">SneakerZone</p>
+            <h1 className="text-4xl font-bold text-gray-900">Giỏ hàng của bạn</h1>
+            <p className="text-sm text-gray-500 mt-1">
+              Kiểm tra lại sản phẩm trước khi thanh toán để đảm bảo đơn hàng chính xác.
+            </p>
+          </div>
+          {cartItems.length > 0 && (
+            <button
+              onClick={() => navigate('/products')}
+              className="px-5 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+            >
+              Tiếp tục mua sắm
+            </button>
+          )}
+        </div>
+
+        {cartItems.length === 0 ? (
+          <div className="text-center py-16 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
+            <p className="text-xl font-semibold text-gray-900 mb-2">Giỏ hàng đang trống</p>
+            <p className="text-gray-500 mb-6">Hãy khám phá các bộ sưu tập mới nhất của chúng tôi.</p>
+            <button
+              onClick={() => navigate('/products')}
+              className="bg-gray-900 text-white px-6 py-3 rounded-lg hover:bg-gray-800 transition-colors font-semibold"
+            >
+              Mua sắm ngay
+            </button>
+          </div>
+        ) : (
+          <div className="grid lg:grid-cols-3 gap-8">
+            <div className="lg:col-span-2 space-y-4">
+              {cartItems.map((item) => {
+                const hasDiscount = Number(item.GiaKM) > 0;
+                const itemTotal = item.ThanhTien || (item.Gia || 0) * item.SoLuong;
+
+                return (
+                  <div
+                    key={item.ID_GioHang}
+                    className="bg-white border border-gray-100 rounded-2xl p-6 flex flex-col sm:flex-row gap-6 shadow-sm"
+                  >
+                    <img
+                      src={getImageUrl(item.HinhAnh)}
+                      alt={item.TenSanPham}
+                      className="w-28 h-28 object-cover rounded-xl border border-gray-100"
+                      onError={(e) => {
+                        e.currentTarget.src = PLACEHOLDER_IMAGE;
+                      }}
+                    />
+
+                    <div className="flex-1 flex flex-col gap-4">
+                      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                        <div>
+                          <h3 className="text-lg font-semibold text-gray-900">{item.TenSanPham}</h3>
+                          <div className="text-sm text-gray-500 space-x-4 mt-1">
+                            {item.Mau && <span>Màu: {item.Mau}</span>}
+                            {item.KichThuoc && <span>Size: {item.KichThuoc}</span>}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          {hasDiscount ? (
+                            <div>
+                              <p className="text-lg font-bold text-red-600">
+                                {formatCurrency(item.GiaKM)}
+                              </p>
+                              <p className="text-sm text-gray-500 line-through">
+                                {formatCurrency(item.GiaGoc)}
+                              </p>
+                            </div>
+                          ) : (
+                            <p className="text-lg font-bold text-gray-900">
+                              {formatCurrency(item.Gia)}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                          <button
+                            onClick={() => updateQuantity(item.ID_GioHang, item.SoLuong - 1)}
+                            disabled={updating[item.ID_GioHang] || item.SoLuong <= 1}
+                            className="p-2 border border-gray-300 rounded-full hover:bg-gray-50 disabled:opacity-50"
+                          >
+                            <Minus className="w-4 h-4" />
+                          </button>
+                          <span className="w-12 text-center font-medium">{item.SoLuong}</span>
+                          <button
+                            onClick={() => updateQuantity(item.ID_GioHang, item.SoLuong + 1)}
+                            disabled={updating[item.ID_GioHang]}
+                            className="p-2 border border-gray-300 rounded-full hover:bg-gray-50 disabled:opacity-50"
+                          >
+                            <Plus className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <div className="text-right">
+                          <p className="text-sm text-gray-500">Tổng</p>
+                          <p className="text-lg font-semibold text-gray-900">{formatCurrency(itemTotal)}</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={() => removeItem(item.ID_GioHang)}
+                      disabled={updating[item.ID_GioHang]}
+                      className="self-start text-red-500 hover:text-red-600 transition-colors disabled:opacity-50"
+                    >
+                      <Trash2 className="w-5 h-5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="lg:col-span-1 space-y-6">
+              <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm">
+                <h2 className="text-xl font-semibold text-gray-900 mb-4">Thông tin giao hàng</h2>
+                <div className="space-y-4">
+                  <div>
+                    <label className="text-sm font-medium text-gray-700 mb-1 block">Họ và tên</label>
+                    <input
+                      type="text"
+                      value={shippingInfo.HoTen}
+                      onChange={(e) => setShippingInfo({ ...shippingInfo, HoTen: e.target.value })}
+                      className="w-full border border-gray-200 rounded-lg px-4 py-2 focus:ring-2 focus:ring-gray-900/10 focus:border-gray-900/30"
+                      placeholder="Người nhận"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium text-gray-700 mb-1 block">Số điện thoại</label>
+                    <input
+                      type="tel"
+                      value={shippingInfo.SoDienThoai}
+                      onChange={(e) => setShippingInfo({ ...shippingInfo, SoDienThoai: e.target.value })}
+                      className="w-full border border-gray-200 rounded-lg px-4 py-2 focus:ring-2 focus:ring-gray-900/10 focus:border-gray-900/30"
+                      placeholder="0xxx xxx xxx"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium text-gray-700 mb-1 block">Địa chỉ</label>
+                    <textarea
+                      rows="3"
+                      value={shippingInfo.DiaChi}
+                      onChange={(e) => setShippingInfo({ ...shippingInfo, DiaChi: e.target.value })}
+                      className="w-full border border-gray-200 rounded-lg px-4 py-2 focus:ring-2 focus:ring-gray-900/10 focus:border-gray-900/30"
+                      placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium text-gray-700 mb-1 block">Ghi chú</label>
+                    <textarea
+                      rows="2"
+                      value={shippingInfo.GhiChu}
+                      onChange={(e) => setShippingInfo({ ...shippingInfo, GhiChu: e.target.value })}
+                      className="w-full border border-gray-200 rounded-lg px-4 py-2 focus:ring-2 focus:ring-gray-900/10 focus:border-gray-900/30"
+                      placeholder="Ghi chú cho đơn hàng (nếu có)"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm sticky top-4">
+                <h2 className="text-xl font-semibold text-gray-900 mb-6">Chi tiết đơn hàng</h2>
+
+                <div className="space-y-3 text-sm">
+                  <div className="flex justify-between text-gray-600">
+                    <span>Tạm tính</span>
+                    <span className="font-medium text-gray-900">{formatCurrency(tongTien)}</span>
+                  </div>
+                  <div className="flex justify-between text-gray-600">
+                    <span>Phí giao hàng</span>
+                    <span className="font-medium text-gray-900">
+                      {phiGiaoHang === 0 ? 'Miễn phí' : formatCurrency(phiGiaoHang)}
+                    </span>
+                  </div>
+                  <div className="border-t border-dashed pt-4 flex justify-between text-lg font-semibold text-gray-900">
+                    <span>Tổng cộng</span>
+                    <span>{formatCurrency(tongCong)}</span>
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    {qualifiesFreeShipping
+                      ? 'Bạn đã được miễn phí giao hàng.'
+                      : `Miễn phí giao hàng cho đơn từ ${formatCurrency(FREE_SHIPPING_THRESHOLD)}.`}
+                  </p>
+                </div>
+
+                {errorMessage && (
+                  <div className="mt-4 bg-red-50 text-red-600 text-sm px-4 py-2 rounded-lg">
+                    {errorMessage}
+                  </div>
+                )}
+
+                <button
+                  onClick={handleCheckout}
+                  disabled={placingOrder}
+                  className="mt-6 w-full bg-gray-900 text-white py-3 rounded-xl font-semibold hover:bg-gray-800 transition-colors disabled:opacity-60"
+                >
+                  {placingOrder ? 'Đang xử lý...' : 'Thanh toán'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
